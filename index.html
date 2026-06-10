@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>魔方計時器</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #ffffff;
+  --bg2: #f5f5f4;
+  --bg3: #eeece9;
+  --text: #1a1a1a;
+  --text2: #6b7280;
+  --text3: #9ca3af;
+  --border: rgba(0,0,0,0.12);
+  --border2: rgba(0,0,0,0.22);
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --green: #1D9E75;
+  --orange: #D85A30;
+  --blue: #378ADD;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --bg2: #2c2c2e;
+    --bg3: #3a3a3c;
+    --text: #f2f2f7;
+    --text2: #aeaeb2;
+    --text3: #636366;
+    --border: rgba(255,255,255,0.1);
+    --border2: rgba(255,255,255,0.2);
+  }
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg3);
+  color: var(--text);
+  min-height: 100vh;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.wrap {
+  max-width: 580px;
+  margin: 0 auto;
+}
+
+h1 {
+  font-size: 20px;
+  font-weight: 500;
+  text-align: center;
+  margin-bottom: 1.25rem;
+  color: var(--text);
+}
+
+.card {
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  margin-bottom: 1rem;
+}
+
+/* Scramble */
+.scramble-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 10px;
+}
+.scramble-title { font-size: 13px; color: var(--text2); }
+.scramble-btn {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 13px; font-weight: 500; color: var(--text);
+  background: var(--bg2); border: 0.5px solid var(--border2);
+  border-radius: var(--radius-md); padding: 6px 12px; cursor: pointer;
+  transition: background 0.15s;
+}
+.scramble-btn:hover { background: var(--bg3); }
+.scramble-btn:active { transform: scale(0.97); }
+
+.scramble-moves {
+  font-size: 18px; font-weight: 500; letter-spacing: 0.04em;
+  color: var(--text); line-height: 1.7; min-height: 28px;
+}
+.scramble-moves span { display: inline-block; margin-right: 2px; padding: 1px 3px; border-radius: 4px; }
+.m-prime { color: var(--orange); }
+.m-double { color: var(--blue); }
+
+.scramble-viz {
+  display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: flex-start;
+}
+.face-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.face-label { font-size: 11px; color: var(--text3); }
+.face-grid {
+  display: grid; grid-template-columns: repeat(3, 15px);
+  grid-template-rows: repeat(3, 15px); gap: 2px;
+}
+.face-cell { border-radius: 2px; }
+
+/* Timer */
+.timer-display {
+  position: relative; text-align: center;
+  padding: 2.5rem 1rem 2rem;
+  background: var(--bg); border: 0.5px solid var(--border);
+  border-radius: var(--radius-lg); margin-bottom: 1rem;
+  cursor: pointer; user-select: none; overflow: hidden;
+}
+.timer-display:focus { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+.cube-bg {
+  position: absolute; inset: 0;
+  display: grid; grid-template-columns: repeat(9,1fr); grid-template-rows: repeat(3,1fr);
+  opacity: 0.07; pointer-events: none; transition: opacity 0.3s;
+}
+.timer-display.holding .cube-bg { opacity: 0.18; }
+.timer-display.st-ready .cube-bg { opacity: 0.28; }
+.timer-display.st-running .cube-bg { opacity: 0.13; }
+.cube-cell { border-radius: 3px; margin: 2px; }
+
+.timer-label { font-size: 13px; color: var(--text2); margin-bottom: 10px; position: relative; }
+.timer-time {
+  font-size: 72px; font-weight: 500; font-variant-numeric: tabular-nums;
+  color: var(--text); letter-spacing: -2px; line-height: 1;
+  position: relative; transition: color 0.15s;
+}
+.timer-time.ready { color: var(--green); }
+.timer-time.running { color: var(--orange); }
+.timer-hint { font-size: 12px; color: var(--text3); margin-top: 10px; position: relative; }
+
+.cube-icon-row { display: flex; justify-content: center; margin-top: 14px; position: relative; }
+.mini-cube {
+  display: grid; grid-template-columns: repeat(3, 10px); grid-template-rows: repeat(3, 10px);
+  gap: 1.5px; padding: 3px; background: var(--bg2);
+  border: 0.5px solid var(--border); border-radius: 5px; transition: transform 0.2s;
+}
+.timer-display.st-ready .mini-cube { transform: rotate(20deg) scale(1.1); }
+.timer-display.st-running .mini-cube { animation: spin 2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mc { border-radius: 1.5px; }
+
+/* Stats */
+.stats-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 10px; margin-bottom: 1rem;
+}
+.stat-card {
+  background: var(--bg2); border-radius: var(--radius-md);
+  padding: 12px 14px; text-align: center;
+}
+.stat-label { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+.stat-val { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text); }
+.stat-val.best { color: var(--green); }
+
+/* History */
+.history-header {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;
+}
+.history-title { font-size: 14px; font-weight: 500; }
+.clear-btn {
+  font-size: 12px; color: var(--text2); background: none;
+  border: 0.5px solid var(--border); border-radius: var(--radius-md);
+  padding: 4px 10px; cursor: pointer;
+}
+.clear-btn:hover { background: var(--bg2); }
+
+.history-list { display: flex; flex-direction: column; gap: 6px; }
+.history-item {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg); border: 0.5px solid var(--border);
+  border-radius: var(--radius-md); padding: 10px 14px;
+}
+.history-num { font-size: 12px; color: var(--text3); min-width: 20px; }
+.history-time { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; flex: 1; }
+.history-time.best-time { color: var(--green); }
+.hbadge {
+  font-size: 11px; padding: 2px 8px; border-radius: 99px;
+  background: #E1F5EE; color: #0F6E56;
+}
+.hbadge.avg5 { background: #E6F1FB; color: #185FA5; }
+.history-del {
+  background: none; border: none; color: var(--text3);
+  cursor: pointer; font-size: 16px; padding: 2px 4px;
+  border-radius: 4px; line-height: 1;
+}
+.history-del:hover { color: #E24B4A; background: #FCEBEB; }
+.empty-hint {
+  font-size: 13px; color: var(--text3);
+  text-align: center; padding: 1.5rem;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>魔方計時器</h1>
+
+  <div class="card">
+    <div class="scramble-header">
+      <span class="scramble-title">打亂公式</span>
+      <button class="scramble-btn" id="newScramble">
+        <i class="ti ti-refresh" style="font-size:15px"></i> 新打亂
+      </button>
+    </div>
+    <div class="scramble-moves" id="scrambleMoves"></div>
+    <div class="scramble-viz" id="scrambleViz"></div>
+  </div>
+
+  <div class="timer-display" id="timerBox" tabindex="0" role="button" aria-label="計時器">
+    <div class="cube-bg" id="cubeBg"></div>
+    <div class="timer-label" id="timerLabel">按下空白鍵或點擊開始</div>
+    <div class="timer-time" id="timerTime">0:00.00</div>
+    <div class="timer-hint" id="timerHint">長按 0.5 秒後放開計時</div>
+    <div class="cube-icon-row"><div class="mini-cube" id="miniCube"></div></div>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card"><div class="stat-label">最近 5 次平均</div><div class="stat-val" id="avg5">—</div></div>
+    <div class="stat-card"><div class="stat-label">全部平均</div><div class="stat-val" id="avgAll">—</div></div>
+    <div class="stat-card"><div class="stat-label">最佳成績</div><div class="stat-val best" id="best">—</div></div>
+  </div>
+
+  <div class="history-header">
+    <span class="history-title">紀錄</span>
+    <button class="clear-btn" id="clearBtn">清除全部</button>
+  </div>
+  <div class="history-list" id="historyList">
+    <div class="empty-hint">還沒有紀錄，開始計時吧！</div>
+  </div>
+</div>
+
+<script>
+const FACE_BG = ['#D85A30','#1D9E75','#BA7517','#378ADD','#D4537E','#639922','#F0997B','#5DCAA5','#EF9F27'];
+const SOLVED = {
+  U: Array(9).fill('#F5F5F5'), D: Array(9).fill('#EF9F27'),
+  F: Array(9).fill('#D85A30'), B: Array(9).fill('#D4537E'),
+  L: Array(9).fill('#1D9E75'), R: Array(9).fill('#378ADD'),
+};
+const FACES = ['U','D','F','B','L','R'];
+const MOVES_LIST = FACES;
+const SUFFIXES = ["", "'", "2"];
+
+(function buildCubeBg() {
+  const bg = document.getElementById('cubeBg');
+  FACE_BG.concat(FACE_BG).concat(FACE_BG).forEach((c,i) => {
+    if (i >= 27) return;
+    const d = document.createElement('div');
+    d.className = 'cube-cell'; d.style.background = c; bg.appendChild(d);
+  });
+})();
+
+function buildMiniCube(state) {
+  const mc = document.getElementById('miniCube'); mc.innerHTML = '';
+  const colors = state==='ready' ? Array(9).fill('#1D9E75')
+    : state==='running' ? Array(9).fill('#D85A30') : FACE_BG;
+  colors.forEach(c => {
+    const d = document.createElement('div'); d.className = 'mc'; d.style.background = c; mc.appendChild(d);
+  });
+}
+buildMiniCube('idle');
+
+function isOpposite(a,b) { return [['U','D'],['F','B'],['L','R']].some(p=>(p[0]===a&&p[1]===b)||(p[1]===a&&p[0]===b)); }
+
+function generateScramble(n=20) {
+  const out=[]; let last='', prev='';
+  for (let i=0;i<n;i++) {
+    let f; do { f=MOVES_LIST[Math.floor(Math.random()*6)]; } while(f===last||(isOpposite(f,last)&&f===prev));
+    out.push(f + SUFFIXES[Math.floor(Math.random()*3)]); prev=last; last=f;
+  }
+  return out;
+}
+
+function renderScramble(moves) {
+  document.getElementById('scrambleMoves').innerHTML = moves.map(m => {
+    const cls = m.includes("'") ? 'm-prime' : m.includes('2') ? 'm-double' : '';
+    return `<span class="${cls}">${m}</span>`;
+  }).join(' ');
+}
+
+function applyScramble(moves) {
+  const st = {}; FACES.forEach(f => { st[f] = [...SOLVED[f]]; });
+  function rotateCW(f) {
+    const s=st[f]; st[f]=[s[6],s[3],s[0],s[7],s[4],s[1],s[8],s[5],s[2]];
+  }
+  const edges = {
+    U:[[['B',2],['B',1],['B',0]],[['R',0],['R',1],['R',2]],[['F',0],['F',1],['F',2]],[['L',0],['L',1],['L',2]]],
+    D:[[['F',6],['F',7],['F',8]],[['R',6],['R',7],['R',8]],[['B',8],['B',7],['B',6]],[['L',6],['L',7],['L',8]]],
+    F:[[['U',6],['U',7],['U',8]],[['R',0],['R',3],['R',6]],[['D',2],['D',1],['D',0]],[['L',8],['L',5],['L',2]]],
+    B:[[['U',2],['U',1],['U',0]],[['L',0],['L',3],['L',6]],[['D',6],['D',7],['D',8]],[['R',8],['R',5],['R',2]]],
+    L:[[['U',0],['U',3],['U',6]],[['F',0],['F',3],['F',6]],[['D',0],['D',3],['D',6]],[['B',8],['B',5],['B',2]]],
+    R:[[['U',8],['U',5],['U',2]],[['B',0],['B',3],['B',6]],[['D',8],['D',5],['D',2]],[['F',8],['F',5],['F',2]]],
+  };
+  function cycle(cyc) {
+    const tmp = cyc[0].map(([f,i])=>st[f][i]);
+    for (let c=0;c<cyc.length-1;c++) cyc[c].forEach(([f,i],j)=>{ st[f][i]=st[cyc[c+1][j][0]][cyc[c+1][j][1]]; });
+    cyc[cyc.length-1].forEach(([f,i],j)=>{ st[f][i]=tmp[j]; });
+  }
+  moves.forEach(m => {
+    const face=m[0], t=m.includes('2')?2:m.includes("'")?3:1;
+    for (let i=0;i<t;i++) { rotateCW(face); cycle(edges[face]); }
+  });
+  return st;
+}
+
+function renderViz(st) {
+  const viz = document.getElementById('scrambleViz'); viz.innerHTML = '';
+  const labels = {U:'上',F:'前',R:'右',L:'左',B:'後',D:'下'};
+  ['U','F','R','L','B','D'].forEach(f => {
+    const wrap = document.createElement('div'); wrap.className='face-wrap';
+    const lbl = document.createElement('div'); lbl.className='face-label'; lbl.textContent=labels[f];
+    const grid = document.createElement('div'); grid.className='face-grid';
+    st[f].forEach(c => { const cell=document.createElement('div'); cell.className='face-cell'; cell.style.background=c; grid.appendChild(cell); });
+    wrap.appendChild(lbl); wrap.appendChild(grid); viz.appendChild(wrap);
+  });
+}
+
+let currentScramble = [];
+function newScramble() {
+  currentScramble = generateScramble(20);
+  renderScramble(currentScramble);
+  renderViz(applyScramble(currentScramble));
+}
+newScramble();
+document.getElementById('newScramble').addEventListener('click', newScramble);
+
+let solves = [];
+try { solves = JSON.parse(localStorage.getItem('cube_solves') || '[]'); } catch(e){}
+
+let running=false, startTime=0, elapsed=0, raf=null, holdTimer=null, holding=false, ready=false;
+const timerEl = document.getElementById('timerTime');
+const labelEl = document.getElementById('timerLabel');
+const hintEl = document.getElementById('timerHint');
+const timerBox = document.getElementById('timerBox');
+
+function fmt(ms) {
+  const total=Math.floor(ms/10), cs=total%100, s=Math.floor(total/100)%60, m=Math.floor(total/6000);
+  return m>0 ? `${m}:${String(s).padStart(2,'0')}.${String(cs).padStart(2,'0')}` : `${s}.${String(cs).padStart(2,'0')}`;
+}
+
+function tick() { elapsed=Date.now()-startTime; timerEl.textContent=fmt(elapsed); raf=requestAnimationFrame(tick); }
+
+function setBoxState(state) {
+  timerBox.classList.remove('holding','st-ready','st-running');
+  if (state) timerBox.classList.add(state==='ready'?'st-ready':state==='running'?'st-running':'holding');
+  timerEl.className = 'timer-time'+(state==='ready'?' ready':state==='running'?' running':'');
+  buildMiniCube(state||'idle');
+}
+
+function startTimer() {
+  running=true; ready=false; startTime=Date.now();
+  setBoxState('running'); labelEl.textContent='計時中…'; hintEl.textContent='按下任意鍵或點擊停止';
+  raf=requestAnimationFrame(tick);
+}
+
+function stopTimer() {
+  cancelAnimationFrame(raf); running=false;
+  const time=Date.now()-startTime;
+  setBoxState(null); labelEl.textContent='完成！再次長按開始下一次'; hintEl.textContent='長按 0.5 秒後放開計時';
+  timerEl.textContent=fmt(time);
+  solves.unshift({time,date:Date.now()}); save(); render(); newScramble();
+}
+
+function save() { try { localStorage.setItem('cube_solves', JSON.stringify(solves)); } catch(e){} }
+
+function ao5(arr) {
+  if (arr.length<5) return null;
+  const s=[...arr.slice(0,5).map(x=>x.time)].sort((a,b)=>a-b);
+  return Math.round(s.slice(1,4).reduce((a,b)=>a+b,0)/3);
+}
+function avgAll(arr) { return arr.length ? Math.round(arr.reduce((a,s)=>a+s.time,0)/arr.length) : null; }
+function bestTime(arr) { return arr.length ? Math.min(...arr.map(s=>s.time)) : null; }
+
+function render() {
+  const a5=ao5(solves), aa=avgAll(solves), bt=bestTime(solves);
+  document.getElementById('avg5').textContent = a5?fmt(a5):'—';
+  document.getElementById('avgAll').textContent = aa?fmt(aa):'—';
+  document.getElementById('best').textContent = bt!==null?fmt(bt):'—';
+  const list=document.getElementById('historyList');
+  if (!solves.length) { list.innerHTML='<div class="empty-hint">還沒有紀錄，開始計時吧！</div>'; return; }
+  list.innerHTML=solves.map((s,i) => {
+    const isBest=s.time===bt;
+    const badges=[];
+    if (isBest) badges.push('<span class="hbadge">最佳</span>');
+    if (i===0&&solves.length>=5&&a5) badges.push(`<span class="hbadge avg5">ao5: ${fmt(a5)}</span>`);
+    return `<div class="history-item">
+      <span class="history-num">${solves.length-i}</span>
+      <span class="history-time${isBest?' best-time':''}">${fmt(s.time)}</span>
+      ${badges.join('')}
+      <button class="history-del" onclick="deleteSolve(${i})" aria-label="刪除">✕</button>
+    </div>`;
+  }).join('');
+}
+
+window.deleteSolve = function(i) { solves.splice(i,1); save(); render(); };
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (confirm('確定要清除所有紀錄？')) { solves=[]; save(); render(); }
+});
+
+function beginHold() {
+  if (running) { stopTimer(); return; }
+  if (holding) return;
+  holding=true; ready=false; setBoxState('holding');
+  holdTimer=setTimeout(()=>{ ready=true; setBoxState('ready'); labelEl.textContent='放開開始計時！'; }, 500);
+}
+function endHold() {
+  if (!holding) return; holding=false; clearTimeout(holdTimer);
+  if (ready) { startTimer(); } else { setBoxState(null); labelEl.textContent='按下空白鍵或點擊開始'; }
+}
+
+timerBox.addEventListener('mousedown', beginHold);
+timerBox.addEventListener('mouseup', endHold);
+timerBox.addEventListener('touchstart', e=>{e.preventDefault();beginHold();},{passive:false});
+timerBox.addEventListener('touchend', e=>{e.preventDefault();endHold();},{passive:false});
+document.addEventListener('keydown', e=>{ if(e.code==='Space'){e.preventDefault();beginHold();} else if(running){stopTimer();} });
+document.addEventListener('keyup', e=>{ if(e.code==='Space'){e.preventDefault();endHold();} });
+
+render();
+</script>
+</body>
+</html>
